@@ -26,6 +26,7 @@ public class ShipDataService {
             vessel_type,
             COALESCE(vessel_subtype, vessel_type) AS vessel_subtype,
             vessel_updated_at,
+            synced_at AS last_updated_at,
             EXISTS (
                 SELECT 1 FROM shipwithid sw
                 WHERE sw.ship_id = mainshipdata.vessel_ship_id AND sw.my_ship = TRUE
