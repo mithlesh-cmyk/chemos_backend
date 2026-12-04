@@ -25,7 +25,12 @@ public class ShipDataService {
             position_area_code AS area_code,
             vessel_type,
             COALESCE(vessel_subtype, vessel_type) AS vessel_subtype,
-            vessel_updated_at
+            vessel_updated_at,
+            synced_at AS last_updated_at,
+            EXISTS (
+                SELECT 1 FROM shipwithid sw
+                WHERE sw.ship_id = mainshipdata.vessel_ship_id AND sw.my_ship = TRUE
+            ) AS my_ship
             """;
 
     private static final String SEARCH_SQL = """
@@ -50,6 +55,24 @@ public class ShipDataService {
             ORDER BY score DESC, vessel_name ASC
             LIMIT :limit OFFSET :offset
             """.formatted(INVENTORY_COLUMNS);
+
+    private static final String SHIP_NAME = "COALESCE(vessel_name, vessel_ais_name)";
+
+    private static final String SHIP_LIST_SQL = """
+            SELECT id, vessel_ship_id, %s AS vessel_name, COUNT(*) OVER() AS total_count
+            FROM mainshipdata
+            %%s
+            ORDER BY %%s
+            LIMIT :limit OFFSET :offset
+            """.formatted(SHIP_NAME);
+
+    private static final String SHIP_NAME_FILTER = "WHERE vessel_name ILIKE :likeQ OR vessel_ais_name ILIKE :likeQ";
+
+    private static final String SHIP_SUGGEST_ORDER = """
+            CASE WHEN %s ILIKE :prefixQ THEN 0 ELSE 1 END,
+            GREATEST(similarity(COALESCE(vessel_name, ''), :q),
+                     similarity(COALESCE(vessel_ais_name, ''), :q)) DESC,
+            %s ASC, id ASC""".formatted(SHIP_NAME, SHIP_NAME);
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -79,6 +102,27 @@ public class ShipDataService {
             row.remove("total_count");
         });
         return new ShipPagedResponse(q, total, limit, offset, rows);
+    }
+
+    /** Lightweight ship list (id, vessel_ship_id, vessel_name); with a non-blank q it doubles as name suggestions. */
+    public ShipPagedResponse getShips(String q, int limit, int offset) {
+        String term = q == null ? "" : q.trim();
+        MapSqlParameterSource params = pageParams(limit, offset);
+        String sql;
+        if (term.isEmpty()) {
+            term = null;
+            sql = SHIP_LIST_SQL.formatted("", "id");
+        } else {
+            String escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+            params.addValue("q", term)
+                    .addValue("likeQ", "%" + escaped + "%")
+                    .addValue("prefixQ", escaped + "%");
+            sql = SHIP_LIST_SQL.formatted(SHIP_NAME_FILTER, SHIP_SUGGEST_ORDER);
+        }
+        List<Map<String, Object>> rows = jdbc.queryForList(sql, params);
+        long total = rows.isEmpty() ? 0 : ((Number) rows.get(0).get("total_count")).longValue();
+        rows.forEach(row -> row.remove("total_count"));
+        return new ShipPagedResponse(term, total, limit, offset, rows);
     }
 
     private long countAll() {

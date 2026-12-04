@@ -7,6 +7,7 @@ import chemos.chem_os.auth.dto.RoleResponse;
 import chemos.chem_os.auth.dto.UpdateUserRequest;
 import chemos.chem_os.auth.dto.UserConfigResponse;
 import chemos.chem_os.services.AuditLogService;
+import chemos.chem_os.services.EmailService;
 import chemos.chem_os.auth.dto.UserConfigResponse.ModuleAccess;
 import chemos.chem_os.auth.dto.UserConfigResponse.ModulesConfig;
 import chemos.chem_os.auth.dto.UserConfigResponse.UserInfo;
@@ -24,6 +25,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
@@ -44,6 +47,7 @@ public class AuthService {
     private final TwoFactorCredentialRepository twoFactorCredentialRepository;
     private final LoginRateLimiter loginRateLimiter;
     private final RolePermissionService rolePermissionService;
+    private final EmailService emailService;
 
     // Step 1 of login: validates the password only. Never issues a full-access token —
     // the caller must complete /auth/2fa/enroll/* or /auth/2fa/login/verify with the
@@ -85,6 +89,9 @@ public class AuthService {
         if (userRepository.findByUsername(request.username()).isPresent()) {
             throw new RuntimeException("Username already exists");
         }
+        if (userRepository.existsByEmailIgnoreCase(request.email().trim())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already in use");
+        }
 
         Role role = roleRepository.findById(request.roleId())
                 .orElseThrow(() -> new RuntimeException("Role not found: " + request.roleId()));
@@ -100,6 +107,15 @@ public class AuthService {
         User saved = userRepository.save(user);
         UserResponse response = toResponse(saved);
         auditLogService.log("CREATE", "USER", saved.getId().toString(), null, response);
+
+        
+        String rawPassword = request.password();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                emailService.sendWelcomeEmail(saved.getEmail(), saved.getName(), saved.getUsername(), rawPassword);
+            }
+        });
         return response;
     }
 
@@ -131,15 +147,31 @@ public class AuthService {
         Role role = roleRepository.findById(request.roleId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Role not found: " + request.roleId()));
 
+        if (userRepository.existsByEmailIgnoreCaseAndIdNot(request.email().trim(), user.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already in use");
+        }
+
         user.setName(request.name());
         user.setEmail(request.email());
         user.setRole(role);
-        if (request.newPassword() != null && !request.newPassword().isBlank()) {
-            user.setPassword(passwordEncoder.encode(request.newPassword()));
+        String newPassword = request.newPassword();
+        boolean passwordChanged = newPassword != null && !newPassword.isBlank();
+        if (passwordChanged) {
+            user.setPassword(passwordEncoder.encode(newPassword));
         }
 
-        UserResponse after = toResponse(userRepository.save(user));
+        User saved = userRepository.save(user);
+        UserResponse after = toResponse(saved);
         auditLogService.log("UPDATE", "USER", user.getId().toString(), before, after);
+
+        if (passwordChanged) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    emailService.sendPasswordChangedEmail(saved.getEmail(), saved.getName(), saved.getUsername(), newPassword);
+                }
+            });
+        }
         return after;
     }
 

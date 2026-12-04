@@ -49,13 +49,18 @@ PurchaseService {
     private final PurchaseRepository purchaseRepository;
     private final PhysicalStockRepository physicalStockRepository;
     private final PurchaseMapper purchaseMapper;
+    private final ShipMasterService shipMasterService;
     private final AuditLogService auditLogService;
     private final PortTransitDaysRepository portTransitDaysRepository;
     private final StatusRepository statusRepository;
     private final CurrentUserService currentUserService;
     private final InventoryService inventoryService;
 
+    @Transactional
     public Purchase createPurchase(CreatePurchaseRequest createPurchaseRequest) {
+        shipMasterService.markAsMyShip(
+                createPurchaseRequest.shipId(),
+                createPurchaseRequest.shipName());
         Purchase purchase = purchaseMapper.toEntity(createPurchaseRequest);
         String currentUser = currentUserService.getUsername();
         purchase.setCreatedBy(currentUser);
@@ -71,6 +76,30 @@ PurchaseService {
             Pageable pageable) {
 
         return purchaseRepository.findAll(buildFilterSpecification(status, product), pageable);
+    }
+
+    // Free-text search across product name, company_to, company_from and file_no (partial, case-insensitive).
+    public Page<Purchase> searchPurchases(String q, Pageable pageable) {
+        String term = q == null ? "" : q.trim().toLowerCase();
+        if (term.isEmpty()) {
+            return Page.empty(pageable);
+        }
+        String pattern = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+
+        Specification<Purchase> spec = (root, query, cb) -> {
+            var productJoin = root.join("product", JoinType.LEFT);
+            return cb.or(
+                    cb.like(cb.lower(productJoin.get("name")), pattern, '\\'),
+                    cb.like(cb.lower(root.get("companyTo")), pattern, '\\'),
+                    cb.like(cb.lower(root.get("companyFrom")), pattern, '\\'),
+                    cb.like(cb.lower(root.get("fileNo")), pattern, '\\')
+            );
+        };
+        if (currentUserService.isRowScoped()) {
+            String owner = currentUserService.getUsername();
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("createdBy"), owner));
+        }
+        return purchaseRepository.findAll(spec, pageable);
     }
 
     private Specification<Purchase> buildFilterSpecification(String status, String product) {
@@ -143,7 +172,24 @@ PurchaseService {
         return purchase;
     }
 
+    @Transactional
     public Purchase updatePurchase(String id, UpdatePurchaseRequest updateRequest) {
+        boolean hasShipId = updateRequest.shipId() != null;
+        boolean hasShipName = updateRequest.shipName() != null;
+        if (hasShipId != hasShipName) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "ship_id and ship_name must be provided together");
+        }
+        if (hasShipId) {
+            if (updateRequest.shipName().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ship_name must not be blank");
+            }
+            if (updateRequest.shipId() <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ship_id must be positive");
+            }
+            shipMasterService.markAsMyShip(updateRequest.shipId(), updateRequest.shipName());
+        }
         Purchase purchase = getPurchaseById(id);
         Purchase before = purchase.toBuilder().build();
         purchaseMapper.updateEntity(purchase, updateRequest);
@@ -270,7 +316,7 @@ PurchaseService {
         List<Purchase> purchases = purchaseRepository.findByStatus_Id("CONFIRMED");
 
         CSVFormat format = CSVFormat.DEFAULT.builder()
-                .setHeader("PURCHASE_ID", "VESSEL_DATE", "VESSEL_NAME", "PRODUCT", "PORT", "PHYSICAL_STOCK")
+                .setHeader("PURCHASE_ID", "FILE_NO", "VESSEL_DATE", "VESSEL_NAME", "PRODUCT", "PORT", "PHYSICAL_STOCK")
                 .build();
 
         StringWriter sw = new StringWriter();
@@ -278,6 +324,7 @@ PurchaseService {
             for (Purchase p : purchases) {
                 printer.printRecord(
                         p.getId(),
+                        p.getFileNo() != null ? p.getFileNo() : "",
                         p.getEta() != null ? p.getEta().toString() : "",
                         p.getVesselName() != null ? p.getVesselName() : "",
                         p.getProduct() != null ? p.getProduct().getName() : "",
@@ -301,9 +348,12 @@ PurchaseService {
 
         LocalDateTime sessionTimestamp = LocalDateTime.now(BUSINESS_ZONE);
 
+        // Read column names from the file's header row so columns are matched by name, not position
+        // (keeps older exports without FILE_NO importable).
         CSVFormat format = CSVFormat.DEFAULT.builder()
-                .setHeader("PURCHASE_ID", "VESSEL_DATE", "VESSEL_NAME", "PRODUCT", "PORT", "PHYSICAL_STOCK")
+                .setHeader()
                 .setSkipHeaderRecord(true)
+                .setTrim(true)
                 .build();
 
         try (Reader reader = new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8);
@@ -327,7 +377,8 @@ PurchaseService {
                     continue;
                 }
 
-                if (!purchaseRepository.existsById(purchaseId)) {
+                Purchase purchase = purchaseRepository.findById(purchaseId).orElse(null);
+                if (purchase == null) {
                     errors.add("Row " + record.getRecordNumber() + ": no purchase found for PURCHASE_ID=" + purchaseId);
                     skipped++;
                     continue;
@@ -355,6 +406,7 @@ PurchaseService {
 
 // value changed — store previous, update current
                 entry.setPreviousStock(oldValue != -1 ? oldValue : null);
+                entry.setFileNo(purchase.getFileNo());
                 entry.setPhysicalStock(stock);
                 entry.setUpdatedAt(sessionTimestamp);
                 entry.setUpdatedBy(currentUser);
