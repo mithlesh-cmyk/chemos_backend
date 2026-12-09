@@ -28,5 +28,7 @@ public record UpdateSaleRequest(
         String vesselName,
         String remarks,
         String salesPerson,
-        String brokerName
+        String brokerName,
+        String sumairoSalesOrderNo,
+        Double freight
 ) {}
