@@ -45,5 +45,8 @@ public record UpdatePurchaseRequest(
         String priceType,
         Integer paymentTerm,
         LocalDate etd,
-        LocalDate eta
+        LocalDate eta,
+        @JsonProperty("sumairo_link_field")
+        @JsonAlias("sumairoLinkField")
+        String sumairoLinkField
 ) {}

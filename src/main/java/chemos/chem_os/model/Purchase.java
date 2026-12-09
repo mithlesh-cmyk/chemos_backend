@@ -152,4 +152,7 @@ public class Purchase {
 
     @Column(name = "pay_due_date")
     private LocalDate payDueDate;
+
+    @Column(name = "sumairo_link_field", length = 255)
+    private String sumairoLinkField;
 }

@@ -106,6 +106,10 @@ public record CreatePurchaseRequest(
 
         LocalDate etd,
 
-        LocalDate eta
+        LocalDate eta,
+
+        @JsonProperty("sumairo_link_field")
+        @JsonAlias("sumairoLinkField")
+        String sumairoLinkField
 ) {
 }
