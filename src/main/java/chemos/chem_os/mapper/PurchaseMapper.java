@@ -59,6 +59,7 @@ public class PurchaseMapper {
                 .paymentTerm(resolvePaymentTerm(request.paymentTerm()))
                 .etd(request.etd())
                 .eta(request.eta())
+                .sumairoLinkField(request.sumairoLinkField())
                 .status(resolveStatus("UNCONFIRMED"))
                 .build();
     }
@@ -97,6 +98,7 @@ public class PurchaseMapper {
         if (request.paymentTerm() != null) purchase.setPaymentTerm(resolvePaymentTerm(request.paymentTerm()));
         if (request.etd() != null) purchase.setEtd(request.etd());
         if (request.eta() != null) purchase.setEta(request.eta());
+        if (request.sumairoLinkField() != null) purchase.setSumairoLinkField(request.sumairoLinkField());
     }
 
     private Ports resolvePort(String portIdentifier) {
