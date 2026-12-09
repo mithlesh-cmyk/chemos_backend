@@ -11,8 +11,12 @@ import org.springframework.data.repository.query.Param;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 public interface PurchaseRepository extends JpaRepository<Purchase, String>, JpaSpecificationExecutor<Purchase> {
+
+    @Query(value = "select id from purchases where id = :id for update", nativeQuery = true)
+    Optional<String> lockById(@Param("id") String id);
 
     List<Purchase> findByStatus_Id(String statusId);
 

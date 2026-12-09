@@ -160,6 +160,47 @@ On startup, `DataSeeder` idempotently seeds permission definitions, the super-ad
 | Development | `8082` | `ddl-auto=update` | `application-dev.properties` with `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, JWT and TOTP keys from environment. |
 | Production | `8083` | `ddl-auto=validate` | `application-prod.properties` with the same secrets and DB settings supplied from environment. |
 
+### Purchase receipts deployment and API
+
+Before deploying this feature, back up the database and run the Flyway migration in
+`src/main/resources/db/migration/V1__purchase_receipts.sql` against the existing
+PostgreSQL schema with all application writers stopped. Flyway is not bundled or
+automatically run by this application; use a separately managed Flyway installation.
+For an existing schema with no Flyway history, baseline it at version `0` and then
+run `migrate` with this directory as its migration location. Check existing Flyway
+history and resolve version conflicts before running it. The migration archives the
+old `quantity_received` and `pay_due_date` values in `purchase_receipt_legacy_archive`,
+then resets them: historical lots cannot be reconstructed without receipt numbers,
+payment dates, and amounts. Reconcile archived records by entering the actual lots.
+
+Confirmed purchases support `GET /api/v1/purchase/{purchaseId}/receipts`,
+`POST /api/v1/purchase/{purchaseId}/receipts`, and
+`PUT` or `DELETE /api/v1/purchase/receipts/{receiptId}`. GET returns `receipts`
+and `summary`; create/update return `receipt` and `summary`; DELETE returns HTTP 200
+with the updated summary. GET requires `PURCHASE_VIEW`; writes require `PURCHASE_EDIT`.
+Receipts are ordered by creation time, then ID. Receipt numbers are trimmed and
+case-sensitive within a purchase. Quantity and amount must be positive and fit
+decimal(18,3) and decimal(18,2), respectively.
+
+Example POST or PUT body:
+
+```json
+{
+  "quantity": 500.000,
+  "receiptNo": "BL-2026-0042",
+  "payDueDate": "2026-12-20",
+  "paymentDate": "2026-12-15",
+  "amountInr": 1050000.00
+}
+```
+
+`quantityReceived` is maintained from receipt quantities; `payDueDate` is the earliest
+due date among all receipts, including paid or past-due receipts, or null when there
+are none. The legacy `PATCH /api/v1/purchase/{id}/receipt` now returns 409 and must
+not be used to edit these derived fields. If the purchase has no ordered quantity,
+the receipts API returns 409 rather than calculating an unreliable remaining quantity.
+Over-receipt is allowed and reported in the summary.
+
 Local `docker-compose.yml` starts PostgreSQL 17 only; it does not containerize the API. Ensure the active Spring profile and database URL target that local database when using Compose. Production schema changes are not automatically created by Hibernate: `sql/2fa_schema.sql` documents the 2FA tables that must exist for production validation. There is no Flyway or Liquibase dependency in the Maven manifest, so schema evolution currently relies on Hibernate in update-mode environments, explicit SQL, and the targeted startup compatibility runner.
 
 The GitHub Actions workflows build a Java 21 Maven JAR on pushes to `development` and `main`, copy the JAR/configuration to EC2 over SSH, invoke the environment's deployment script, and check `/actuator/health`. The workflows currently use `mvn clean package -DskipTests`; they do not gate deployment on the test suite. Development and production use separate service directories/profiles and ports, with systemd unit files checked in under `scripts/`.
