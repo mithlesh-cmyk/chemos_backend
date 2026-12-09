@@ -147,8 +147,8 @@ public class Purchase {
     @Column(name = "confirmed_at")
     private LocalDateTime confirmedAt;
 
-    @Column(name = "quantity_received")
-    private Double quantityReceived;
+    @Column(name = "quantity_received", columnDefinition = "numeric")
+    private BigDecimal quantityReceived;
 
     @Column(name = "pay_due_date")
     private LocalDate payDueDate;
