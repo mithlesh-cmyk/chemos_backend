@@ -17,9 +17,8 @@ public record PurchaseReceiptRequest(
         @NotBlank(message = "receiptNo is required")
         @Size(max = 100, message = "receiptNo must be at most 100 characters")
         String receiptNo,
-        @NotNull(message = "payDueDate is required") LocalDate payDueDate,
-        @NotNull(message = "paymentDate is required") LocalDate paymentDate,
-        @NotNull(message = "amountInr is required")
+        LocalDate payDueDate,
+        LocalDate paymentDate,
         @DecimalMin(value = "0", inclusive = false, message = "amountInr must be greater than zero")
         @Digits(integer = 16, fraction = 2, message = "amountInr must fit decimal(18,2)")
         BigDecimal amountInr

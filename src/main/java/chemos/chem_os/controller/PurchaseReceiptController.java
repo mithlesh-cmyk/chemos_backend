@@ -1,6 +1,7 @@
 package chemos.chem_os.controller;
 
 import chemos.chem_os.dto.*;
+import chemos.chem_os.services.PurchasePaymentService;
 import chemos.chem_os.services.PurchaseReceiptService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ import java.time.LocalDateTime;
 @RequestMapping("/api/v1/purchase")
 public class PurchaseReceiptController {
     private final PurchaseReceiptService service;
+    private final PurchasePaymentService paymentService;
 
     @PreAuthorize("hasAuthority('PURCHASE_VIEW')")
     @GetMapping("/{purchaseId}/receipts")
@@ -42,6 +44,26 @@ public class PurchaseReceiptController {
     @DeleteMapping("/receipts/{receiptId}")
     public PurchaseReceiptSummary delete(@PathVariable String receiptId) {
         return service.delete(receiptId);
+    }
+
+    @PreAuthorize("hasAuthority('PURCHASE_EDIT')")
+    @PostMapping("/{purchaseId}/payments")
+    public ResponseEntity<PurchasePaymentMutationResponse> createPayment(@PathVariable String purchaseId,
+            @Valid @RequestBody PurchasePaymentRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(paymentService.create(purchaseId, request));
+    }
+
+    @PreAuthorize("hasAuthority('PURCHASE_EDIT')")
+    @PutMapping("/payments/{paymentId}")
+    public PurchasePaymentMutationResponse updatePayment(@PathVariable String paymentId,
+            @Valid @RequestBody PurchasePaymentRequest request) {
+        return paymentService.update(paymentId, request);
+    }
+
+    @PreAuthorize("hasAuthority('PURCHASE_EDIT')")
+    @DeleteMapping("/payments/{paymentId}")
+    public PurchaseReceiptSummary deletePayment(@PathVariable String paymentId) {
+        return paymentService.delete(paymentId);
     }
 
     @ExceptionHandler(ResponseStatusException.class)

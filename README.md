@@ -175,8 +175,8 @@ payment dates, and amounts. Reconcile archived records by entering the actual lo
 
 Confirmed purchases support `GET /api/v1/purchase/{purchaseId}/receipts`,
 `POST /api/v1/purchase/{purchaseId}/receipts`, and
-`PUT` or `DELETE /api/v1/purchase/receipts/{receiptId}`. GET returns `receipts`
-and `summary`; create/update return `receipt` and `summary`; DELETE returns HTTP 200
+`PUT` or `DELETE /api/v1/purchase/receipts/{receiptId}`. GET returns `receipts`,
+`payments` and `summary`; create/update return `receipt` and `summary`; DELETE returns HTTP 200
 with the updated summary. GET requires `PURCHASE_VIEW`; writes require `PURCHASE_EDIT`.
 Receipts are ordered by creation time, then ID. Receipt numbers are trimmed and
 case-sensitive within a purchase. Quantity and amount must be positive and fit
@@ -200,6 +200,39 @@ are none. The legacy `PATCH /api/v1/purchase/{id}/receipt` now returns 409 and m
 not be used to edit these derived fields. If the purchase has no ordered quantity,
 the receipts API returns 409 rather than calculating an unreliable remaining quantity.
 Over-receipt is allowed and reported in the summary.
+
+#### Two ways to record a receipt
+
+1. **Quantity entry** — `POST /receipts` with `quantity` and `receiptNo` (the B/L / receipt
+   tracking number). `payDueDate` is optional. `paymentDate` and `amountInr` are optional but
+   must be sent together; when sent, that amount counts as paid directly on the receipt.
+2. **Payment entry** — one payment split across several of the purchase's existing B/L numbers:
+
+   ```json
+   {
+     "paymentDate": "2026-12-15",
+     "payDueDate": "2026-12-20",
+     "amountInr": 100000.00,
+     "allocations": [
+       { "receiptId": "receipt-uuid-1", "amountInr": 60000.00 },
+       { "receiptId": "receipt-uuid-2", "amountInr": 40000.00 }
+     ]
+   }
+   ```
+
+   `POST /api/v1/purchase/{purchaseId}/payments` (201 `{payment, summary}`),
+   `PUT /api/v1/purchase/payments/{paymentId}` (200 `{payment, summary}`; allocations are
+   replaced by the list sent) and `DELETE /api/v1/purchase/payments/{paymentId}` (200 summary).
+   Writes need `PURCHASE_EDIT`. The allocations must be non-empty, each receipt must belong to
+   the purchase and appear once, and they must add up to `amountInr` (otherwise 400). A receipt
+   that has payment allocations cannot be deleted (409) until those payments are changed.
+
+The final linkage is `GET /receipts`: it returns `receipts` (each with `amountInr` paid
+directly, `allocatedAmountInr` from payments, and `paidAmountInr`, the sum of both),
+`payments` (with their allocations) and `summary`, where `totalAmountInr` is the total paid.
+The purchase's `payDueDate` is the earliest due date across receipts and payments.
+Run `V2__purchase_payments.sql` after `V1__purchase_receipts.sql`; it makes receipt payment
+fields optional and adds the `purchase_payment` and `purchase_payment_allocation` tables.
 
 Local `docker-compose.yml` starts PostgreSQL 17 only; it does not containerize the API. Ensure the active Spring profile and database URL target that local database when using Compose. Production schema changes are not automatically created by Hibernate: `sql/2fa_schema.sql` documents the 2FA tables that must exist for production validation. There is no Flyway or Liquibase dependency in the Maven manifest, so schema evolution currently relies on Hibernate in update-mode environments, explicit SQL, and the targeted startup compatibility runner.
 
