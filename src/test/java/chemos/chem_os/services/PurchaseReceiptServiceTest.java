@@ -25,7 +25,9 @@ class PurchaseReceiptServiceTest {
     private final PurchaseReceiptRepository receipts = mock(PurchaseReceiptRepository.class);
     private final CurrentUserService users = mock(CurrentUserService.class);
     private final AuditLogService audit = mock(AuditLogService.class);
-    private final PurchaseReceiptService service = new PurchaseReceiptService(purchases, receipts, users, audit);
+    private final PurchaseReceiptService service = new PurchaseReceiptService(purchases, receipts,
+            mock(chemos.chem_os.repository.PurchasePaymentRepository.class),
+            mock(chemos.chem_os.repository.PurchasePaymentAllocationRepository.class), users, audit);
     private Purchase purchase;
     private PurchaseReceiptRequest request;
 
@@ -43,7 +45,7 @@ class PurchaseReceiptServiceTest {
             var validator = factory.getValidator();
             var invalid = new PurchaseReceiptRequest(BigDecimal.ZERO, " ", null, null, new BigDecimal("-1"));
             assertThat(validator.validate(invalid)).extracting(v -> v.getPropertyPath().toString())
-                    .containsExactlyInAnyOrder("quantity", "receiptNo", "payDueDate", "paymentDate", "amountInr");
+                    .containsExactlyInAnyOrder("quantity", "receiptNo", "amountInr");
             var precision = new PurchaseReceiptRequest(new BigDecimal("0.0001"), "A",
                     LocalDate.now(), LocalDate.now(), new BigDecimal("1.001"));
             assertThat(validator.validate(precision)).extracting(v -> v.getPropertyPath().toString())
@@ -82,6 +84,35 @@ class PurchaseReceiptServiceTest {
         assertThat(result.summary().totalReceivedQuantity()).isEqualByComparingTo("30.125");
         assertThat(purchase.getQuantityReceived()).isEqualByComparingTo("30.125");
         assertThat(purchase.getPayDueDate()).isEqualTo(LocalDate.of(2026, 1, 1));
+    }
+
+    @Test
+    void quantityOnlyReceiptIsAllowedButPaymentDateAndAmountMustComeTogether() {
+        when(purchases.getLockedPurchaseById("po")).thenReturn(purchase);
+        when(users.getUsername()).thenReturn("operator");
+        when(receipts.findByPurchaseIdOrderByCreatedAtAscIdAsc("po")).thenReturn(List.of());
+        var quantityOnly = new PurchaseReceiptRequest(new BigDecimal("5"), "BL-9", null, null, null);
+        assertThat(service.create("po", quantityOnly).receipt().paidAmountInr()).isEqualByComparingTo("0");
+
+        var halfPayment = new PurchaseReceiptRequest(new BigDecimal("5"), "BL-10", null, null, BigDecimal.TEN);
+        assertThatThrownBy(() -> service.create("po", halfPayment)).isInstanceOfSatisfying(
+                ResponseStatusException.class, ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void receiptWithPaymentAllocationsCannotBeDeleted() {
+        var allocations = mock(chemos.chem_os.repository.PurchasePaymentAllocationRepository.class);
+        var guarded = new PurchaseReceiptService(purchases, receipts,
+                mock(chemos.chem_os.repository.PurchasePaymentRepository.class), allocations, users, audit);
+        when(receipts.findPurchaseIdById("r")).thenReturn(Optional.of("po"));
+        when(purchases.getLockedPurchaseById("po")).thenReturn(purchase);
+        when(receipts.findById("r")).thenReturn(Optional.of(receipt("r", "5", "10")));
+        when(allocations.existsByReceiptId("r")).thenReturn(true);
+        assertThatThrownBy(() -> guarded.delete("r")).isInstanceOfSatisfying(ResponseStatusException.class, ex -> {
+            assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(ex.getReason()).contains("payment allocations");
+        });
+        verify(receipts, never()).delete(any());
     }
 
     @Test

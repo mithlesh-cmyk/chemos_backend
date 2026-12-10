@@ -20,6 +20,7 @@ class PurchaseReceiptMigrationTest {
                 sql.execute("INSERT INTO purchases VALUES ('po', 12.5, DATE '2026-01-01')");
             }
             ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/migration/V1__purchase_receipts.sql"));
+            ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/migration/V2__purchase_payments.sql"));
             try (var sql = connection.createStatement()) {
                 try (var result = sql.executeQuery("SELECT quantity_received, pay_due_date FROM purchase_receipt_legacy_archive WHERE purchase_id='po'")) {
                     assertThat(result.next()).isTrue();
@@ -44,6 +45,17 @@ class PurchaseReceiptMigrationTest {
                 assertThatThrownBy(() -> sql.execute(insert.formatted("r3", "missing", "1")))
                         .isInstanceOf(SQLException.class);
                 assertThatThrownBy(() -> sql.execute(insert.formatted("r4", "po", "0")))
+                        .isInstanceOf(SQLException.class);
+                sql.execute("INSERT INTO purchase_receipt (id, purchase_id, quantity, receipt_no, created_at, created_by,"
+                        + " updated_at, updated_by) VALUES ('r5', 'po', 1, 'BL-5', CURRENT_TIMESTAMP, 'u', CURRENT_TIMESTAMP, 'u')");
+                assertThatThrownBy(() -> sql.execute("UPDATE purchase_receipt SET amount_inr = 5 WHERE id = 'r5'"))
+                        .isInstanceOf(SQLException.class);
+                sql.execute("INSERT INTO purchase_payment VALUES ('p1', 'po', DATE '2026-01-01', NULL, 10,"
+                        + " CURRENT_TIMESTAMP, 'u', CURRENT_TIMESTAMP, 'u')");
+                sql.execute("INSERT INTO purchase_payment_allocation VALUES ('a1', 'p1', 'r1', 10)");
+                assertThatThrownBy(() -> sql.execute("INSERT INTO purchase_payment_allocation VALUES ('a2', 'p1', 'r1', 1)"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> sql.execute("INSERT INTO purchase_payment_allocation VALUES ('a3', 'p1', 'r5', 0)"))
                         .isInstanceOf(SQLException.class);
             }
         }

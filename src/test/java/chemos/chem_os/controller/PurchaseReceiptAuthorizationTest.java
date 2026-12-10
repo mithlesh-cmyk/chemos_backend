@@ -1,5 +1,6 @@
 package chemos.chem_os.controller;
 
+import chemos.chem_os.services.PurchasePaymentService;
 import chemos.chem_os.services.PurchaseReceiptService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,13 +23,16 @@ class PurchaseReceiptAuthorizationTest {
 
     private AnnotationConfigApplicationContext context;
     private PurchaseReceiptService service;
+    private PurchasePaymentService payments;
 
     @BeforeEach
     void setUp() {
         service = mock(PurchaseReceiptService.class);
+        payments = mock(PurchasePaymentService.class);
         context = new AnnotationConfigApplicationContext();
         context.register(MethodSecurity.class, PurchaseReceiptController.class);
         context.registerBean(PurchaseReceiptService.class, () -> service);
+        context.registerBean(PurchasePaymentService.class, () -> payments);
         context.refresh();
     }
 
@@ -46,15 +50,24 @@ class PurchaseReceiptAuthorizationTest {
         assertThatThrownBy(() -> controller.create("po", null)).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> controller.update("r", null)).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> controller.delete("r")).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> controller.createPayment("po", null)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> controller.updatePayment("p", null)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> controller.deletePayment("p")).isInstanceOf(AccessDeniedException.class);
         authenticate("PURCHASE_EDIT");
         assertThatThrownBy(() -> controller.list("po")).isInstanceOf(AccessDeniedException.class);
         controller.create("po", null);
         controller.update("r", null);
         controller.delete("r");
+        controller.createPayment("po", null);
+        controller.updatePayment("p", null);
+        controller.deletePayment("p");
         verify(service).list("po");
         verify(service).create("po", null);
         verify(service).update("r", null);
         verify(service).delete("r");
+        verify(payments).create("po", null);
+        verify(payments).update("p", null);
+        verify(payments).delete("p");
     }
 
     private void authenticate(String authority) {

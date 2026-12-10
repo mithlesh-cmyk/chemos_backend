@@ -31,13 +31,13 @@ public class PurchaseReceipt {
     @Column(name = "receipt_no", nullable = false, length = 100)
     private String receiptNo;
 
-    @Column(name = "pay_due_date", nullable = false)
+    @Column(name = "pay_due_date")
     private LocalDate payDueDate;
 
-    @Column(name = "payment_date", nullable = false)
+    @Column(name = "payment_date")
     private LocalDate paymentDate;
 
-    @Column(name = "amount_inr", nullable = false, precision = 18, scale = 2)
+    @Column(name = "amount_inr", precision = 18, scale = 2)
     private BigDecimal amountInr;
 
     @CreationTimestamp
