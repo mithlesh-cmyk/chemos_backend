@@ -136,6 +136,13 @@ public class SalesService {
         return sale;
     }
 
+    // Row lock so concurrent lifting writes on one sale are serialized (call inside a transaction).
+    public Sales getLockedSaleById(String id) {
+        salesRepository.lockById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sale not found with id: " + id));
+        return getSaleById(id);
+    }
+
     public Sales updateSale(String id, UpdateSaleRequest request) {
         Sales sale = getSaleById(id);
         Sales snapshot = sale.toBuilder().build();
@@ -187,23 +194,10 @@ public class SalesService {
         return saved;
     }
 
+    // liftedQty / remainingQty are derived from the sale's liftings (see SaleLiftingService).
     public Sales updateLiftedQty(String id, UpdateLiftedQtyRequest request) {
-        Sales sale = getSaleById(id);
-        Double liftedQty = request.liftedQty();
-
-        if (liftedQty != null && liftedQty < 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "liftedQty cannot be negative");
-        }
-
-        Sales snapshot = sale.toBuilder().build();
-        sale.setLiftedQty(liftedQty);
-        sale.setRemainingQty(
-                (sale.getQuantity() != null && liftedQty != null) ? sale.getQuantity() - liftedQty : null
-        );
-        sale.setUpdatedBy(currentUserService.getUsername());
-        Sales saved = salesRepository.save(sale);
-        auditLogService.log("UPDATE_LIFTED_QTY", "SALE", saved.getId(), snapshot, saved);
-        return saved;
+        getSaleById(id);
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Lifted quantity is derived from liftings");
     }
 
     private Status resolveStatus(String statusId) {
@@ -315,18 +309,13 @@ public class SalesService {
                     continue;
                 }
 
-                Sales snapshot = sale.toBuilder().build();
-
+                // Lifted / remaining quantities are derived from liftings: the import never writes them.
                 Double liftedQty = parseNullableDouble(record, "LIFTED_QTY", saleId, errors);
-                Double remainingQty = parseNullableDouble(record, "REMAINING_QTY", saleId, errors);
-
-                sale.setLiftedQty(liftedQty);
-                sale.setRemainingQty(remainingQty);
-                sale.setUpdatedBy(currentUserService.getUsername());
-
-                Sales saved = salesRepository.save(sale);
-                auditLogService.log("IMPORT_UPDATE", "SALE", saved.getId(), snapshot, saved);
-                updated++;
+                if (liftedQty != null && !liftedQty.equals(sale.getLiftedQty())) {
+                    errors.add("Row " + record.getRecordNumber() + ": LIFTED_QTY for " + saleId
+                            + " ignored - lifted quantity is derived from liftings");
+                }
+                skipped++;
             }
         } catch (IOException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Failed to parse CSV: " + e.getMessage());
