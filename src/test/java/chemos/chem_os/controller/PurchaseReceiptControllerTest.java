@@ -26,31 +26,23 @@ class PurchaseReceiptControllerTest {
         mvc.perform(post("/api/v1/purchase/po/receipts")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"quantity":0,"receiptNo":"","amountInr":-1}
+                                {"quantity":0,"receiptNo":""}
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("quantity")))
                 .andExpect(jsonPath("$.message", containsString("receiptNo")))
-                .andExpect(jsonPath("$.message", containsString("amountInr")));
+                .andExpect(jsonPath("$.message", containsString("receivedDate")));
         verifyNoInteractions(service);
 
         mvc.perform(post("/api/v1/purchase/po/payments")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"amountInr":0,"allocations":[{"receiptId":"","amountInr":-1}]}
+                                {"amountInr":0}
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("paymentDate")))
                 .andExpect(jsonPath("$.message", containsString("amountInr must be greater than zero")))
-                .andExpect(jsonPath("$.message", containsString("allocation receiptId")))
-                .andExpect(jsonPath("$.message", containsString("allocation amountInr")));
-        mvc.perform(post("/api/v1/purchase/po/payments")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"paymentDate":"2026-12-15","amountInr":5,"allocations":[]}
-                                """))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("allocations are required")));
+                .andExpect(jsonPath("$.message", containsString("paymentDate")))
+                .andExpect(jsonPath("$.message", containsString("payDueDate")));
         verifyNoInteractions(payments);
 
         when(service.create(eq("po"), any())).thenThrow(new ResponseStatusException(
@@ -58,8 +50,7 @@ class PurchaseReceiptControllerTest {
         mvc.perform(post("/api/v1/purchase/po/receipts")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"quantity":1,"receiptNo":"BL-1","payDueDate":"2026-12-20",
-                                 "paymentDate":"2026-12-15","amountInr":20}
+                                {"quantity":1,"receiptNo":"BL-1","receivedDate":"2026-12-15"}
                                 """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message", containsString("Receipt number already exists")));

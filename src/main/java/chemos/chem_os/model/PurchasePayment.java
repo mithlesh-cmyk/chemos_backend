@@ -9,9 +9,8 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
 
+// Part 2: an amount paid (received date = payment date) with its due date.
 @Getter
 @Setter
 @Entity
@@ -29,14 +28,11 @@ public class PurchasePayment {
     @Column(name = "payment_date", nullable = false)
     private LocalDate paymentDate;
 
-    @Column(name = "pay_due_date")
+    @Column(name = "pay_due_date", nullable = false)
     private LocalDate payDueDate;
 
     @Column(name = "amount_inr", nullable = false, precision = 18, scale = 2)
     private BigDecimal amountInr;
-
-    @OneToMany(mappedBy = "payment", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<PurchasePaymentAllocation> allocations = new ArrayList<>();
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
