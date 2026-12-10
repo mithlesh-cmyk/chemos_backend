@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+// Part 1: quantity received against a bill / receipt tracking number.
 @Getter
 @Setter
 @Entity
@@ -31,14 +32,8 @@ public class PurchaseReceipt {
     @Column(name = "receipt_no", nullable = false, length = 100)
     private String receiptNo;
 
-    @Column(name = "pay_due_date")
-    private LocalDate payDueDate;
-
-    @Column(name = "payment_date")
-    private LocalDate paymentDate;
-
-    @Column(name = "amount_inr", precision = 18, scale = 2)
-    private BigDecimal amountInr;
+    @Column(name = "received_date", nullable = false)
+    private LocalDate receivedDate;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
