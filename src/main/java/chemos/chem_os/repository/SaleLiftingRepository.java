@@ -10,8 +10,7 @@ import java.util.Optional;
 
 public interface SaleLiftingRepository extends JpaRepository<SaleLifting, String> {
     List<SaleLifting> findBySaleIdOrderByCreatedAtAscIdAsc(String saleId);
-    boolean existsBySaleIdAndDoNo(String saleId, String doNo);
-    boolean existsBySaleIdAndDoNoAndIdNot(String saleId, String doNo, String id);
+    boolean existsByDeliveryOrderId(String deliveryOrderId);
     @Query("select l.sale.id from SaleLifting l where l.id = :id")
     Optional<String> findSaleIdById(@Param("id") String id);
 }
