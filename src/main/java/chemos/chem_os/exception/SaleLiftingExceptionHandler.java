@@ -1,6 +1,8 @@
 package chemos.chem_os.exception;
 
+import chemos.chem_os.controller.SaleDeliveryOrderController;
 import chemos.chem_os.controller.SaleLiftingController;
+import chemos.chem_os.controller.SalePaymentReceiptController;
 import chemos.chem_os.dto.ApiErrorResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,8 +22,9 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.util.stream.Collectors;
 
-// JSON error bodies for the sale-lifting endpoints; never a bare 500.
-@RestControllerAdvice(assignableTypes = SaleLiftingController.class)
+// JSON error bodies for the sale-flow endpoints; never a bare 500.
+@RestControllerAdvice(assignableTypes = {SaleDeliveryOrderController.class, SaleLiftingController.class,
+        SalePaymentReceiptController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class SaleLiftingExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(SaleLiftingExceptionHandler.class);
@@ -49,7 +52,7 @@ public class SaleLiftingExceptionHandler {
         if (ex instanceof AccessDeniedException || ex instanceof AuthenticationException) {
             throw ex;
         }
-        log.error("Unexpected error in sale lifting endpoint", ex);
+        log.error("Unexpected error in sale flow endpoint", ex);
         return body(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected server error");
     }
 
