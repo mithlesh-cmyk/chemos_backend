@@ -360,7 +360,7 @@ public class VesselStockStatsService {
                     p.getDischargePort().getDisplayName().trim().toUpperCase());
 
             if (p.getQuantityReceived() != null) {
-                quantityReceivedByKey.merge(key, p.getQuantityReceived(), Double::sum);
+                quantityReceivedByKey.merge(key, p.getQuantityReceived().doubleValue(), Double::sum);
             }
 
             if (p.getPriceInr() != null && p.getQuantity() != null && p.getQuantity() != 0) {

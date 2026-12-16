@@ -54,6 +54,10 @@ public record CreateSaleRequest(
 
         String salesPerson,
 
-        String brokerName
+        String brokerName,
+
+        String sumairoSalesOrderNo,
+
+        Double freight
 ) {
 }

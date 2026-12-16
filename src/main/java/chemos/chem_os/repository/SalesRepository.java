@@ -17,6 +17,9 @@ import java.util.List;
 
 public interface SalesRepository extends JpaRepository<Sales, String>, JpaSpecificationExecutor<Sales> {
 
+    @Query(value = "select id from sales_form where id = :id for update", nativeQuery = true)
+    java.util.Optional<String> lockById(@Param("id") String id);
+
     List<Sales> findByStatus_Id(String statusId);
 
     @Query("SELECT s FROM Sales s WHERE " +

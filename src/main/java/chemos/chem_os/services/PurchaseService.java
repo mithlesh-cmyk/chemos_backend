@@ -62,6 +62,7 @@ PurchaseService {
                 createPurchaseRequest.shipId(),
                 createPurchaseRequest.shipName());
         Purchase purchase = purchaseMapper.toEntity(createPurchaseRequest);
+        purchase.setQuantityReceived(BigDecimal.ZERO);
         String currentUser = currentUserService.getUsername();
         purchase.setCreatedBy(currentUser);
         purchase.setUpdatedBy(currentUser);
@@ -151,7 +152,7 @@ PurchaseService {
             if (p.getQuantityReceived() == null || p.getPriceInr() == null) {
                 continue;
             }
-            totalValue = totalValue.add(BigDecimal.valueOf(p.getQuantityReceived()).multiply(p.getPriceInr()));
+            totalValue = totalValue.add(p.getQuantityReceived().multiply(p.getPriceInr()));
             purchaseCount++;
         }
 
@@ -166,6 +167,16 @@ PurchaseService {
                         HttpStatus.NOT_FOUND,
                         "Purchase not found with id: " + id
                 ));
+        return checkPurchaseAccess(purchase);
+    }
+
+    public Purchase getLockedPurchaseById(String id) {
+        purchaseRepository.lockById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Purchase not found with id: " + id));
+        return getPurchaseById(id);
+    }
+
+    private Purchase checkPurchaseAccess(Purchase purchase) {
         if (currentUserService.isRowScoped() && !currentUserService.getUsername().equals(purchase.getCreatedBy())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not have access to this purchase");
         }
@@ -190,7 +201,7 @@ PurchaseService {
             }
             shipMasterService.markAsMyShip(updateRequest.shipId(), updateRequest.shipName());
         }
-        Purchase purchase = getPurchaseById(id);
+        Purchase purchase = getLockedPurchaseById(id);
         Purchase before = purchase.toBuilder().build();
         purchaseMapper.updateEntity(purchase, updateRequest);
         purchase.setUpdatedBy(currentUserService.getUsername());
@@ -202,25 +213,13 @@ PurchaseService {
     public Purchase updatePurchaseReceipt(
             String id,
             UpdatePurchaseReceiptRequest request) {
-
-        Purchase purchase = getPurchaseById(id);
-
-        Purchase before = purchase.toBuilder().build();
-
-        purchase.setQuantityReceived(request.quantityReceived());
-        purchase.setPayDueDate(request.payDueDate());
-
-        purchase.setUpdatedBy(currentUserService.getUsername());
-
-        Purchase saved = purchaseRepository.save(purchase);
-
-        auditLogService.log("UPDATE", "PURCHASE", saved.getId(), before, saved);
-
-        return saved;
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Purchase receipt totals are managed by the purchase receipts API");
     }
 
+    @Transactional
     public Purchase confirmPurchase(String id) {
-        Purchase purchase = getPurchaseById(id);
+        Purchase purchase = getLockedPurchaseById(id);
         purchase.setStatus(resolveStatus("CONFIRMED"));
         purchase.setConfirmedAt(LocalDateTime.now(BUSINESS_ZONE));
         purchase.setUpdatedBy(currentUserService.getUsername());
@@ -229,8 +228,9 @@ PurchaseService {
         return saved;
     }
 
+    @Transactional
     public Purchase cancelPurchase(String id) {
-        Purchase purchase = getPurchaseById(id);
+        Purchase purchase = getLockedPurchaseById(id);
         purchase.setStatus(resolveStatus("CANCELLED"));
         purchase.setUpdatedBy(currentUserService.getUsername());
         Purchase saved = purchaseRepository.save(purchase);
@@ -238,8 +238,9 @@ PurchaseService {
         return saved;
     }
 
+    @Transactional
     public Purchase unconfirmPurchase(String id) {
-        Purchase purchase = getPurchaseById(id);
+        Purchase purchase = getLockedPurchaseById(id);
         if ("UNCONFIRMED".equals(purchase.getStatus().getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Purchase is already unconfirmed");
         }

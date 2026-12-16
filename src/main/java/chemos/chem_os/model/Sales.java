@@ -126,4 +126,10 @@ public class Sales {
 
     @Column(name = "remaining_qty")
     private Double remainingQty;
+
+    @Column(name = "sumairo_sales_order_no", nullable = true)
+    private String sumairoSalesOrderNo;
+
+    @Column(name = "freight", nullable = true)
+    private Double freight;
 }

@@ -93,6 +93,8 @@ public class SalesMapper {
                 .remarks(request.remarks())
                 .salesPerson(resolveSalesperson(request.salesPerson()))
                 .brokerName(request.brokerName())
+                .sumairoSalesOrderNo(request.sumairoSalesOrderNo())
+                .freight(request.freight())
                 .status(resolveStatus("UNCONFIRMED"))
                 .build();
     }
@@ -120,5 +122,7 @@ public class SalesMapper {
         sale.setRemarks(request.remarks());
         sale.setSalesPerson(resolveSalesperson(request.salesPerson()));
         sale.setBrokerName(request.brokerName());
+        sale.setSumairoSalesOrderNo(request.sumairoSalesOrderNo());
+        sale.setFreight(request.freight());
     }
 }
